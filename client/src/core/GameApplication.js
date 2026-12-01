@@ -536,6 +536,8 @@ export class GameApplication {
         // randomly assigned (false when forced with ?ai=)
         aiPartnerCondition: this.aiPartnerAssignment?.partner || null,
         aiPartnerRandomized: this.aiPartnerAssignment?.randomized ?? null,
+        parentFirstName: data.parentFirstName || null,
+        parentLastInitial: data.parentLastInitial || null,
         parentEmail: data.parentEmail || null,
         parentEmailUse: data.studySetting === 'museum' ? null : (data.parentEmailUse || 'payment_and_child_certificate_only'),
         successThreshold: gsData.successThreshold || {},

@@ -36,6 +36,8 @@ if (trials.length > 0) {
     o.studySetting = exportObj.studySetting || 'remote';
     o.aiPartnerCondition = exportObj.aiPartnerCondition || '';
     o.aiPartnerRandomized = exportObj.aiPartnerRandomized ?? '';
+    o.parentFirstName = exportObj.parentFirstName || '';
+    o.parentLastInitial = exportObj.parentLastInitial || '';
     o.parentEmail = exportObj.parentEmail || '';
     o.parentEmailUse = exportObj.parentEmailUse || '';
     // Add current player number (1 or 2) for human-human mode analysis
@@ -58,7 +60,7 @@ if (trials.length > 0) {
     'trialIndex', 'experimentType', 'partnerAgentType',
     'currentPlayer', 'participantId', 'lookitResponseId', 'lookitChildId', 'roomId',
     'saveCheckpoint', 'saveCheckpointTime',
-    'participantIndex', 'studySetting', 'aiPartnerCondition', 'aiPartnerRandomized', 'parentEmail', 'parentEmailUse',
+    'participantIndex', 'studySetting', 'aiPartnerCondition', 'aiPartnerRandomized', 'parentFirstName', 'parentLastInitial', 'parentEmail', 'parentEmailUse',
     'participantDob', 'participantAgeReferenceDate',
     'participantAgeYears', 'participantAgeMonths', 'participantAgeDays', 'participantAgeTotalDays',
     'humanPlayerIndex', 'aiPlayerIndex',
@@ -158,6 +160,8 @@ const metaRows = [
   ['studySetting', exportObj.studySetting || 'remote'],
   ['aiPartnerCondition', exportObj.aiPartnerCondition || ''],
   ['aiPartnerRandomized', exportObj.aiPartnerRandomized ?? ''],
+  ['parentFirstName', exportObj.parentFirstName || ''],
+  ['parentLastInitial', exportObj.parentLastInitial || ''],
   ['parentEmail', exportObj.parentEmail || ''],
   ['parentEmailUse', exportObj.parentEmailUse || ''],
   ['participantDob', exportObj.participantDob || ''],
@@ -196,6 +200,8 @@ const participantInfoRows = [
   ['studySetting', exportObj.studySetting || 'remote'],
   ['aiPartnerCondition', exportObj.aiPartnerCondition || ''],
   ['aiPartnerRandomized', exportObj.aiPartnerRandomized ?? ''],
+  ['parentFirstName', exportObj.parentFirstName || ''],
+  ['parentLastInitial', exportObj.parentLastInitial || ''],
   ['parentEmail', exportObj.parentEmail || ''],
   ['parentEmailUse', exportObj.parentEmailUse || ''],
   ['participantDob', exportObj.participantDob || ''],

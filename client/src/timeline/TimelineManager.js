@@ -30,6 +30,8 @@ export class TimelineManager {
       participantAgeTotalDays: null,
       participantIndex: null,
       studySetting: this.getStudySetting(),
+      parentFirstName: null,
+      parentLastInitial: null,
       parentEmail: null,
       parentEmailUse: this.getStudySetting() === 'remote' ? 'payment_and_child_certificate_only' : null,
       dataSaveCheckpointTimes: {},
@@ -581,7 +583,7 @@ export class TimelineManager {
         <div style="background: white; padding: 36px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 560px; width: calc(100% - 40px); text-align: center;">
           <h2 style="color: #333; margin: 0 0 12px; font-size: 28px;">Welcome to the Game!</h2>
           <p style="font-size: 16px; color: #444; line-height: 1.5; margin: 0 0 24px;">
-            ${museumMode ? "Please enter the child’s date of birth and participant index to start the game." : "Please enter your kid's date of birth and a parent email to start the game."}
+            ${museumMode ? "Please enter the child’s date of birth and participant index to start the game." : "Please enter your kid's date of birth and a parent's name and email to start the game."}
           </p>
 
           <form id="dobStartForm" style="display: flex; flex-direction: column; gap: 18px; align-items: stretch;">
@@ -609,13 +611,25 @@ export class TimelineManager {
               </label>
             </div>
 
+            ${museumMode ? '' : `
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; text-align: left;">
+              <label style="font-weight: bold; color: #333;">
+                Parent first name
+                <input id="parentFirstName" type="text" required autocomplete="given-name" maxlength="60" placeholder="First name" style="box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;">
+              </label>
+              <label style="font-weight: bold; color: #333;">
+                Last name initial
+                <input id="parentLastInitial" type="text" required autocomplete="off" maxlength="1" placeholder="A" style="box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;">
+              </label>
+            </div>`}
+
             <label style="font-weight: bold; color: #333; text-align: left;">
               ${museumMode ? 'Participant index' : 'Parent email'}
               <input id="${museumMode ? 'participantIndex' : 'parentEmail'}" type="${museumMode ? 'text' : 'email'}" required autocomplete="${museumMode ? 'off' : 'email'}" maxlength="${museumMode ? 40 : 254}" placeholder="${museumMode ? 'M001' : 'parent@example.com'}" style="box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;">
             </label>
 
             <p style="font-size: 14px; color: #555; line-height: 1.45; margin: -6px 0 0; text-align: left;">
-              ${museumMode ? 'Enter the index assigned by the researcher, for example M001. No email is needed.' : 'Your email will be used only to send your child’s certificate and study payment.'}
+              ${museumMode ? 'Enter the index assigned by the researcher, for example M001. No email is needed.' : 'Your email and first name will be used only to send the compensation.'}
             </p>
 
             <div id="dobError" role="alert" style="min-height: 22px; color: #dc3545; font-size: 15px; text-align: center;"></div>
@@ -649,6 +663,8 @@ export class TimelineManager {
       const month = Number(document.getElementById('dobMonth')?.value);
       const day = Number(document.getElementById('dobDay')?.value);
       const parentEmail = String(document.getElementById('parentEmail')?.value || '').trim();
+      const parentFirstName = String(document.getElementById('parentFirstName')?.value || '').trim().replace(/\s+/g, ' ');
+      const parentLastInitial = String(document.getElementById('parentLastInitial')?.value || '').trim().toUpperCase();
       const participantIndex = String(document.getElementById('participantIndex')?.value || '').trim().toUpperCase();
       const dob = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const ageInfo = this.calculateAgeFromDob(dob, new Date());
@@ -662,6 +678,14 @@ export class TimelineManager {
         setError('Please enter an index using letters, numbers, hyphens or underscores, for example M001.');
         return;
       }
+      if (!museumMode && !parentFirstName) {
+        setError('Please enter the parent’s first name.');
+        return;
+      }
+      if (!museumMode && !/^\p{L}$/u.test(parentLastInitial)) {
+        setError('Please enter the first letter of the parent’s last name.');
+        return;
+      }
       if (!museumMode && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) {
         setError('Please enter a valid parent email address.');
         return;
@@ -671,6 +695,8 @@ export class TimelineManager {
         ...ageInfo,
         participantIndex: museumMode ? participantIndex : null,
         studySetting: museumMode ? 'museum' : 'remote',
+        parentFirstName: museumMode ? null : parentFirstName,
+        parentLastInitial: museumMode ? null : parentLastInitial,
         parentEmail: museumMode ? null : parentEmail,
         parentEmailUse: museumMode ? null : 'payment_and_child_certificate_only'
       });
