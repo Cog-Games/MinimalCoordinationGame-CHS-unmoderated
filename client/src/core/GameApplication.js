@@ -1,5 +1,5 @@
 import { experimentWorkbook } from '../data/ExperimentWorkbook.js';
-import { googleDriveFetch } from '../data/GoogleDriveTransport.js';
+import { googleDriveFetch, sessionWorkbookName, snapshotWorkbook } from '../data/GoogleDriveTransport.js';
 import { ResearchDataStore, jsonClone } from '../data/ResearchDataStore.js';
 import { NetworkManager } from '../network/NetworkManager.js';
 import { GameStateManager } from '../game/GameStateManager.js';
@@ -77,8 +77,12 @@ export class GameApplication {
       // Start the appropriate flow
       if (this.useTimelineFlow) {
         await this.startTimelineFlow(mode, experimentType, roomId);
+        // Direct starts, local rehearsals and LAN games bypass intake.
+        const timeline = this.timelineManager;
+        if (timeline.stages[timeline.currentStageIndex]?.type !== 'start') this.beginResearchSession();
       } else {
         // Legacy flow
+        this.beginResearchSession();
         if (mode === 'human-human') {
           await this.startMultiplayerMode(experimentType, roomId);
         } else {
@@ -139,7 +143,6 @@ export class GameApplication {
     this.setupUIEventHandlers();
 
     this.isInitialized = true;
-    this.persistResearchSnapshot('session_started');
 
     // Make GameApplication available globally for ExperimentManager communication
     try { window.__GAME_APPLICATION__ = this; } catch (_) { /* ignore */ }
@@ -345,6 +348,8 @@ export class GameApplication {
   setupTimelineEventHandlers() {
     if (!this.timelineManager) return;
 
+    this.timelineManager.on('intake-complete', () => this.beginResearchSession());
+
     // Handle timeline save-data event
     this.timelineManager.on('save-data', (experimentData) => {
       console.log('💾 Timeline requesting data save:', experimentData);
@@ -411,6 +416,14 @@ export class GameApplication {
         }
       }
     });
+    // Recover earlier uploads on reload, without writing an unlabelled
+    // session while the family is still deciding who will play.
+    void this.dataStore.flush();
+  }
+
+  beginResearchSession() {
+    if (this.storageInterval) return;
+    const isAdult = this.timelineManager?.experimentData?.participantType === 'adult';
     const panel = document.createElement('aside');
     panel.id = 'research-save-panel';
     panel.style.cssText = 'position:fixed;bottom:4px;left:8px;z-index:10000;font:12px sans-serif;background:#fff;padding:4px 8px;border:1px solid #ddd;border-radius:6px;max-width:90vw';
@@ -418,15 +431,34 @@ export class GameApplication {
     label.id = 'research-save-status'; label.setAttribute('role', 'status');
     label.textContent = 'Preparing data backup';
     const button = document.createElement('button');
-    button.textContent = 'Download backup'; button.style.marginLeft = '8px';
+    button.textContent = isAdult ? 'Download Excel' : 'Download backup';
+    button.style.marginLeft = '8px';
     button.onclick = async () => {
-      await this.persistResearchSnapshot('manual_backup');
-      const data = await this.dataStore.exportLocal();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const snapshot = await this.persistResearchSnapshot('manual_backup');
+      // Only export this playthrough, never earlier participants on the device.
+      const blob = isAdult
+        ? new Blob([snapshotWorkbook({ snapshot, sessionId: snapshot.sessionId, revision: this.dataStore.revision }, window.XLSX, 'array')],
+          { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+        : new Blob([JSON.stringify(await this.dataStore.exportLocal(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a'); link.href = url;
-      link.download = `cake-data-backup-${Date.now()}.json`; link.click();
+      link.download = isAdult ? sessionWorkbookName(snapshot) : `cake-data-backup-${Date.now()}.json`;
+      link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
+    if (isAdult) {
+      panel.style.cssText += ';display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;color:#194e86';
+      const home = document.createElement('button');
+      home.type = 'button';
+      home.textContent = 'Back to home';
+      home.style.cssText = 'cursor:pointer;padding:5px 10px;background:#f5f9ff;border:1px solid #2865a5;border-radius:5px;color:inherit';
+      home.onclick = async () => {
+        home.disabled = true;
+        await this.persistResearchSnapshot('adult_exit');
+        window.location.reload();
+      };
+      panel.append('Parent mode', home);
+    }
     panel.append(label, button); document.body.append(panel);
     this.gameStateManager.onDataChange = reason => this.persistResearchSnapshot(reason);
     this.storageInterval = setInterval(() => {
@@ -442,7 +474,7 @@ export class GameApplication {
     window.addEventListener('online', this.storageOnlineHandler);
     window.addEventListener('pagehide', this.storagePageHandler);
     document.addEventListener('visibilitychange', this.storageVisibilityHandler);
-    void this.dataStore.flush(); // Recover pending records from earlier page loads.
+    this.persistResearchSnapshot('session_started');
   }
 
   persistResearchSnapshot(checkpoint = 'autosave') {
@@ -463,8 +495,10 @@ export class GameApplication {
       // Pull comprehensive trial data from GameStateManager (legacy: allTrialsData)
       const gsData = this.gameStateManager?.getExperimentData?.() || { allTrialsData: [], successThreshold: {} };
 
+      const isAdult = data.participantType === 'adult';
       let urlParams = null;
       const getUrlParam = (names) => {
+        if (isAdult) return '';
         try {
           urlParams = urlParams || new URLSearchParams(window.location.search);
           for (const name of names) {
@@ -509,6 +543,7 @@ export class GameApplication {
       // Legacy-compatible export object
       const exportObj = {
         participantId,
+        participantType: data.participantType || null,
         lookitResponseId,
         lookitChildId,
         timestamp: new Date().toISOString(),
@@ -539,7 +574,7 @@ export class GameApplication {
         parentFirstName: data.parentFirstName || null,
         parentLastInitial: data.parentLastInitial || null,
         parentEmail: data.parentEmail || null,
-        parentEmailUse: data.studySetting === 'museum' ? null : (data.parentEmailUse || 'payment_and_child_certificate_only'),
+        parentEmailUse: isAdult || data.studySetting === 'museum' ? null : (data.parentEmailUse || 'payment_and_child_certificate_only'),
         successThreshold: gsData.successThreshold || {},
         completionCode: data.completionCode || '',
         version: (CONFIG?.game?.version) || '2.0.0',
@@ -567,7 +602,7 @@ export class GameApplication {
         agentActionOrder: ['left', 'right', 'up', 'down']
       });
       exportObj.allTrialsData = exportObj.allTrialsData.map(trial => ({
-        ...trial, sessionId: exportObj.sessionId, dyadId: exportObj.dyadId,
+        ...trial, sessionId: exportObj.sessionId, participantType: exportObj.participantType, dyadId: exportObj.dyadId,
         sharedTrialId: exportObj.dyadId ? `${exportObj.dyadId}:${trial.experimentType}:${trial.trialIndex}` : null,
         cupcakeWidgetRedOnRight: exportObj.cupcakeWidgetRedOnRight
       }));
@@ -599,7 +634,7 @@ export class GameApplication {
           const safeId = String(exportObj.participantId).replace(/[^a-zA-Z0-9_-]/g, '_');
           const safeRoom = String(exportObj.roomId || 'no-room').replace(/[^a-zA-Z0-9_-]/g, '_');
           const safeCheckpoint = String(exportObj.saveCheckpoint || 'checkpoint').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const excelFilename = `experiment_data_${safeId}_${safeCheckpoint}_room_${safeRoom}_${ts}.xlsx`;
+          const excelFilename = `experiment_data_${isAdult ? 'adult_' : ''}${safeId}_${safeCheckpoint}_room_${safeRoom}_${ts}.xlsx`;
 
           const formData = new FormData();
           formData.append('filename', excelFilename);

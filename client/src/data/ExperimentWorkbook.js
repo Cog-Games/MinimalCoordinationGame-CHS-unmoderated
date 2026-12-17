@@ -21,6 +21,7 @@ if (trials.length > 0) {
     o.roomId = exportObj.roomId || '';
     // Add participantId per row for easier analysis join
     o.participantId = exportObj.participantId;
+    o.participantType = exportObj.participantType || '';
     o.saveCheckpoint = exportObj.saveCheckpoint || '';
     o.saveCheckpointTime = exportObj.saveCheckpointTime || '';
     // Lookit join keys from exp-lookit-iframe query parameters
@@ -58,7 +59,7 @@ if (trials.length > 0) {
   // Prefer a sensible column order for readability; include common fields first if present
   const preferredOrder = [
     'trialIndex', 'experimentType', 'partnerAgentType',
-    'currentPlayer', 'participantId', 'lookitResponseId', 'lookitChildId', 'roomId',
+    'currentPlayer', 'participantId', 'participantType', 'lookitResponseId', 'lookitChildId', 'roomId',
     'saveCheckpoint', 'saveCheckpointTime',
     'participantIndex', 'studySetting', 'aiPartnerCondition', 'aiPartnerRandomized', 'parentFirstName', 'parentLastInitial', 'parentEmail', 'parentEmailUse',
     'participantDob', 'participantAgeReferenceDate',
@@ -151,6 +152,7 @@ const metaRows = [
   ['build', JSON.stringify(exportObj.build)],
   ['cupcakeWidgetRedOnRight', exportObj.cupcakeWidgetRedOnRight],
   ['participantId', exportObj.participantId],
+  ['participantType', exportObj.participantType || ''],
   ['lookitResponseId', exportObj.lookitResponseId || ''],
   ['lookitChildId', exportObj.lookitChildId || ''],
   ['saveCheckpoint', exportObj.saveCheckpoint || ''],
@@ -192,6 +194,7 @@ XLSX.utils.book_append_sheet(wb, metaSheet, 'Meta');
 const participantInfoRows = [
   ['Field', 'Value'],
   ['participantId', exportObj.participantId],
+  ['participantType', exportObj.participantType || ''],
   ['lookitResponseId', exportObj.lookitResponseId || ''],
   ['lookitChildId', exportObj.lookitChildId || ''],
   ['saveCheckpoint', exportObj.saveCheckpoint || ''],

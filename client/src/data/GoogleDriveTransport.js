@@ -1,13 +1,13 @@
 import { experimentWorkbook } from './ExperimentWorkbook.js';
 // The existing Apps Script saves Excel files and returns their Drive IDs.
 // Keep the complete snapshot in lossless, bounded base64 chunks inside the workbook.
-export function snapshotWorkbook(record, XLSX) {
+export function snapshotWorkbook(record, XLSX, type = 'base64') {
   if (!XLSX) throw new Error('Excel exporter is unavailable');
   const s = record.snapshot;
   const wb = experimentWorkbook(s, XLSX);
   const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
-  add('Session', [['sessionId', record.sessionId], ['revision', record.revision], ['schema', s.dataSchemaVersion], ['checkpoint', s.saveCheckpoint], ['status', s.sessionStatus], ['commit', s.build?.commit], ['sourceHash', s.build?.sourceHash], ['cupcakeWidgetRedOnRight', s.cupcakeWidgetRedOnRight], ['rawEncoding', 'UTF-8 JSON encoded as base64; concatenate RawJSON column B in row order and decode']]);
-  add('Trials', [['trialIndex','trialId','phase','status','terminationReason','steps','player1Reward','player2Reward'], ...(s.allTrialsData || []).map(t => [t.trialIndex,t.trialId,t.trialPhase,t.status,t.terminationReason,t.totalSteps,t.player1Reward,t.player2Reward])]);
+  add('Session', [['sessionId', record.sessionId], ['participantType', s.participantType || ''], ['revision', record.revision], ['schema', s.dataSchemaVersion], ['checkpoint', s.saveCheckpoint], ['status', s.sessionStatus], ['commit', s.build?.commit], ['sourceHash', s.build?.sourceHash], ['cupcakeWidgetRedOnRight', s.cupcakeWidgetRedOnRight], ['rawEncoding', 'UTF-8 JSON encoded as base64; concatenate RawJSON column B in row order and decode']]);
+  add('Trials', [['trialIndex','trialId','phase','status','terminationReason','steps','player1Reward','player2Reward','participantType'], ...(s.allTrialsData || []).map(t => [t.trialIndex,t.trialId,t.trialPhase,t.status,t.terminationReason,t.totalSteps,t.player1Reward,t.player2Reward,s.participantType || ''])]);
   const bytes = new TextEncoder().encode(JSON.stringify(s));
   let binary = '';
   for (let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -15,12 +15,18 @@ export function snapshotWorkbook(record, XLSX) {
   const chunks = [['chunkIndex','base64']];
   for (let i=0;i<encoded.length;i+=24000) chunks.push([i/24000, encoded.slice(i,i+24000)]);
   add('RawJSON', chunks);
-  return XLSX.write(wb, { bookType:'xlsx', type:'base64', compression:true });
+  return XLSX.write(wb, { bookType:'xlsx', type, compression:true });
 }
 
 export function sessionFilenameLabel(snapshot) {
+  if (snapshot.participantType === 'adult') return 'adult';
   return String(snapshot.participantIndex || snapshot.parentEmail || '').trim()
     .replace(/[^A-Za-z0-9@._+-]/g, '_').slice(0, 254);
+}
+
+export function sessionWorkbookName(snapshot, sessionId = snapshot.sessionId) {
+  const label = sessionFilenameLabel(snapshot);
+  return `cake_${label ? label + '_' : ''}${sessionId}.xlsx`;
 }
 
 export function googleDriveFetch({ XLSX = () => window.XLSX, fetchImpl = (...args) => fetch(...args) } = {}) {
@@ -36,7 +42,7 @@ export function googleDriveFetch({ XLSX = () => window.XLSX, fetchImpl = (...arg
     }
     const record = JSON.parse(options.body);
     const filenameLabel = sessionFilenameLabel(record.snapshot);
-    const filename = `cake_${filenameLabel ? filenameLabel + '_' : ''}${record.sessionId}.xlsx`;
+    const filename = sessionWorkbookName(record.snapshot, record.sessionId);
     const body = new URLSearchParams({ protocol:'cake-session-upsert-v1', filename, filenameLabel, filedata:snapshotWorkbook(record, XLSX()), filetype:'excel', sessionId:record.sessionId,
       revision:String(record.revision), writeToken:record.writeToken, sessionStatus:record.snapshot.sessionStatus,
       snapshotReason:record.snapshot.saveCheckpoint || '' });

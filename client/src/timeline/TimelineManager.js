@@ -16,6 +16,7 @@ export class TimelineManager {
     this.waitingTimes = []; // Store waiting time records for export
     this.experimentData = {
       participantId: this.getParticipantId(),
+      participantType: null,
       lookitResponseId: this.getLookitResponseId(),
       lookitChildId: this.getLookitChildId(),
       startTime: new Date().toISOString(),
@@ -578,12 +579,13 @@ export class TimelineManager {
 
   showStartStage() {
     const museumMode = this.getStudySetting() === 'museum';
+    const allowParentPlay = !museumMode && CONFIG.game.experiments.order.includes('StagHunt');
     this.container.innerHTML = `
-      <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f8f9fa;">
-        <div style="background: white; padding: 36px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 560px; width: calc(100% - 40px); text-align: center;">
+      <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; padding: 16px; background: #f8f9fa;">
+        <div style="box-sizing: border-box; background: white; padding: clamp(16px, 4vw, 36px); border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 632px; width: 100%; text-align: center;">
           <h2 style="color: #333; margin: 0 0 12px; font-size: 28px;">Welcome to the Game!</h2>
           <p style="font-size: 16px; color: #444; line-height: 1.5; margin: 0 0 24px;">
-            ${museumMode ? "Please enter the child’s date of birth and participant index to start the game." : "Please enter your kid's date of birth and a parent's name and email to start the game."}
+            ${museumMode ? "Please enter the child’s date of birth and participant index to start the game." : "To start your child’s game, enter their date of birth and a parent’s name and email."}
           </p>
 
           <form id="dobStartForm" style="display: flex; flex-direction: column; gap: 18px; align-items: stretch;">
@@ -612,7 +614,7 @@ export class TimelineManager {
             </div>
 
             ${museumMode ? '' : `
-            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; text-align: left;">
+            <div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: end; gap: 12px; text-align: left;">
               <label style="font-weight: bold; color: #333;">
                 Parent first name
                 <input id="parentFirstName" type="text" required autocomplete="given-name" maxlength="60" placeholder="First name" style="box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;">
@@ -632,22 +634,53 @@ export class TimelineManager {
               ${museumMode ? 'Enter the index assigned by the researcher, for example M001. No email is needed.' : 'Your email and first name will be used only to send the compensation.'}
             </p>
 
-            <div id="dobError" role="alert" style="min-height: 22px; color: #dc3545; font-size: 15px; text-align: center;"></div>
+            <div id="dobError" role="alert" hidden style="color: #b42332; font-size: 15px; text-align: center;"></div>
 
             <button id="startBtn" type="submit" style="align-self: center; background: #28a745; color: white; border: none; padding: 16px 52px; font-size: 22px; font-weight: bold; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: background 0.3s;">
               Start
             </button>
           </form>
+          ${allowParentPlay ? `
+            <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid #dee2e6;">
+              <button id="parentTryBtn" type="button" aria-describedby="parentTryNote" style="padding: 11px 20px; border: 1px solid #2865a5; border-radius: 8px; background: #f5f9ff; color: #194e86; font: inherit; font-weight: 600; cursor: pointer;">
+                I’m just a parent trying it out!
+              </button>
+              <p id="parentTryNote" style="margin: 8px 0 0; font-size: 14px; color: #555; line-height: 1.45;">
+                No form needed. We’ll save your game data as an adult playthrough.
+              </p>
+            </div>` : ''}
         </div>
       </div>
     `;
 
     const form = document.getElementById('dobStartForm');
     const startBtn = document.getElementById('startBtn');
+    const parentTryBtn = document.getElementById('parentTryBtn');
     const errorEl = document.getElementById('dobError');
     const setError = (message) => {
-      if (errorEl) errorEl.textContent = message || '';
+      errorEl.hidden = !message;
+      errorEl.textContent = message || '';
     };
+
+    const begin = (details) => {
+      if (startBtn.disabled) return;
+      startBtn.disabled = true;
+      if (parentTryBtn) parentTryBtn.disabled = true;
+      Object.assign(this.experimentData, details);
+      this.emit('intake-complete');
+      this.requestDataSaveCheckpoint('start_info_collected');
+      this.nextStage();
+    };
+
+    // Keep the complete study timeline, but never associate a parent's game
+    // with a child's platform identifiers or a partially filled form.
+    parentTryBtn?.addEventListener('click', () => begin({
+      participantType: 'adult',
+      participantId: this.generateParticipantId(),
+      lookitResponseId: null,
+      lookitChildId: null,
+      parentEmailUse: null
+    }));
     
     startBtn.addEventListener('mouseenter', () => {
       startBtn.style.background = '#218838';
@@ -691,7 +724,8 @@ export class TimelineManager {
         return;
       }
 
-      Object.assign(this.experimentData, {
+      begin({
+        participantType: 'child',
         ...ageInfo,
         participantIndex: museumMode ? participantIndex : null,
         studySetting: museumMode ? 'museum' : 'remote',
@@ -700,14 +734,6 @@ export class TimelineManager {
         parentEmail: museumMode ? null : parentEmail,
         parentEmailUse: museumMode ? null : 'payment_and_child_certificate_only'
       });
-      if (startBtn) {
-        startBtn.disabled = true;
-        startBtn.textContent = 'Starting...';
-        startBtn.style.cursor = 'default';
-        startBtn.style.background = '#28a745';
-      }
-      this.requestDataSaveCheckpoint('start_info_collected');
-      this.nextStage();
     });
 
     document.getElementById('dobMonth')?.focus();
@@ -2263,9 +2289,10 @@ export class TimelineManager {
   }
 
   showEndExperimentInfoStage() {
-    const completionCode = this.generateCompletionCode();
+    const isAdult = this.experimentData.participantType === 'adult';
+    const completionCode = isAdult ? '' : this.generateCompletionCode();
     const notifyLookitDone = () => {
-      if (this._lookitDonePosted) return;
+      if (isAdult || this._lookitDonePosted) return;
       this._lookitDonePosted = true;
       try {
         window.parent.postMessage({ type: 'exp-lookit:next' }, '*');
@@ -2277,10 +2304,10 @@ export class TimelineManager {
     this.container.innerHTML = `
       <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f8f9fa;">
         <div style="background: white; padding: 40px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 600px; text-align: center;">
-          <h2 style="color: #222; margin-bottom: 30px;">Experiment Complete</h2>
+          <h2 style="color: #222; margin-bottom: 30px;">${isAdult ? 'Parent playthrough complete' : 'Experiment Complete'}</h2>
 
           <p style="font-size: 18px; margin-bottom: 20px;">
-            Thank you for participating in our study!
+            ${isAdult ? 'Thanks for trying the game! Return to the home page to start your child’s game.' : 'Thank you for participating in our study!'}
           </p>
 
           <!--
@@ -2313,7 +2340,7 @@ export class TimelineManager {
 
     // Safety: If save takes too long or fails silently, still direct participants to the platform Next button.
     try {
-      if (CONFIG?.server?.enableGoogleDriveSave) {
+      if (!isAdult && CONFIG?.server?.enableGoogleDriveSave) {
         setTimeout(() => {
           const el = document.getElementById('saving-status');
           if (el && !this._lookitDonePosted) {
@@ -2329,7 +2356,9 @@ export class TimelineManager {
     const handleSaved = () => {
       const el = document.getElementById('saving-status');
       if (el) {
-        el.innerHTML = 'Data saved successfully. Please click <strong style="color: #28a745;">Next</strong> at the bottom right of the screen.';
+        el.innerHTML = isAdult
+          ? 'Your game data has been saved as an adult playthrough.'
+          : 'Data saved successfully. Please click <strong style="color: #28a745;">Next</strong> at the bottom right of the screen.';
         el.style.color = '#333';
       }
       this.off('data-save-success', handleSaved);
